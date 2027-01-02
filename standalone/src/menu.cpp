@@ -3944,6 +3944,10 @@ void Draw(float scale)
   const bool patched = Read32(WS_CONFIG_ADDRESS) == WS_CONFIG_MAGIC;
   const bool saves = !StateDirectory().empty();
   const char* const no_saves = "Save states need a user folder (start with --user).";
+  // Minimal i18n prototype (issue #67): French when the game language is French, English fallback otherwise.
+  const auto tr = [](const char* en, const char* fr) -> const char* {
+    return (s_current.language == 2 && fr) ? fr : en;
+  };
   const auto row_of = [&](Option option) -> Row {
     switch (option)
     {
@@ -4143,11 +4147,14 @@ void Draw(float scale)
       return {"Cheats", value, s_text.c_str()};
     }
     case Option::Volume:
-      return {"Volume", v.volume == 0 ? std::string("0% (muted)") : std::to_string(v.volume) + "%",
-              "Music and sound effects."};
+      return {tr("Volume", "Volume"),
+              v.volume == 0 ? std::string(tr("0% (muted)", "0% (muet)")) : std::to_string(v.volume) + "%",
+              tr("Music and sound effects.", "Musique et effets sonores.")};
     case Option::MuteInBackground:
-      return {"Mute in background", v.mute_in_background ? "On" : "Off",
-              "Mute the game's audio while the window is not focused."};
+      return {tr("Mute in background", "Muet en arrière-plan"),
+              v.mute_in_background ? tr("On", "Activé") : tr("Off", "Désactivé"),
+              tr("Mute the game's audio while the window is not focused.",
+                 "Coupe le son du jeu quand la fenêtre n'est pas active.")};
     case Option::DeadZone:
       return {"Stick dead zone", v.dead_zone <= 0 ? std::string("Off") : std::to_string(v.dead_zone) + "%",
               "Ignores small stick movements. Raise it if a stick drifts."};
@@ -4421,7 +4428,8 @@ void Draw(float scale)
   float x = PAD;
   for (int i = 0; i < static_cast<int>(TABS.size()); ++i)
   {
-    const float text_w = ui->CalcTextSizeA(px(TEXT), FLT_MAX, 0.0f, TABS[i].name).x / u;
+    const char* tab_name = (TABS[i].rows.data() == SOUND_ROWS.data()) ? tr(TABS[i].name, "Son") : TABS[i].name;
+    const float text_w = ui->CalcTextSizeA(px(TEXT), FLT_MAX, 0.0f, tab_name).x / u;
     const float w = text_w + 26.0f;
     const ImVec2 a = at(x, y), b = at(x + w, y + TAB_H);
     draw->AddRectFilled(a, b, i == tab ? blue : IM_COL32(26, 41, 77, 230), 6.0f * u,
@@ -4433,7 +4441,7 @@ void Draw(float scale)
     if (i == tab && on_tabs)
       draw->AddRect(a, b, gold, 6.0f * u, ImDrawFlags_RoundCornersTop, std::max(1.0f, 2.0f * u));
     draw->AddText(ui, px(TEXT), at(x + 13.0f, y + (TAB_H - TEXT * 1.33f) * 0.5f),
-                  i == tab ? white : IM_COL32(242, 242, 242, 200), TABS[i].name);
+                  i == tab ? white : IM_COL32(242, 242, 242, 200), tab_name);
     hit(a, b, HitKind::Tab, i);
     x += w + 6.0f;
   }
