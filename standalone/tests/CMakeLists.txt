@@ -21,3 +21,15 @@ add_executable(test_texture_pack_file
 )
 target_include_directories(test_texture_pack_file PRIVATE "${STANDALONE_SRC}")
 add_test(NAME texture_pack_file COMMAND test_texture_pack_file)
+
+add_executable(test_renderer_recovery
+  test_renderer_recovery.cpp
+)
+target_include_directories(test_renderer_recovery PRIVATE "${STANDALONE_SRC}")
+add_test(NAME renderer_recovery COMMAND test_renderer_recovery)
+
+add_executable(test_audio_pressure
+  test_audio_pressure.cpp
+)
+target_include_directories(test_audio_pressure PRIVATE "${STANDALONE_SRC}")
+add_test(NAME audio_pressure COMMAND test_audio_pressure)
