@@ -6,6 +6,7 @@
 // What the standalone host can't do yet isn't offered: 60 fps, the Dreamcast music and models, the
 // European languages, HD textures, button mapping.
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "collectables.h"
 #include "host.h"
 #include "speed_rule.h"
 #include "ui_font.hpp"
@@ -131,6 +132,9 @@ enum class Option
   TextFont,
   Music,
   Uncensored,
+  MoonfishTracker,
+  ChamTracker,
+  DiscoveryTracker,
   Quit,
 };
 
@@ -172,6 +176,7 @@ constexpr std::array SOUND_ROWS{Option::Volume, Option::MuteInBackground};
 constexpr std::array SOUND_ROWS_DECK{Option::Volume, Option::MuteInBackground, Option::DeckTuning};
 #endif
 constexpr std::array DREAMCAST_ROWS{Option::Music, Option::Uncensored};
+constexpr std::array COLLECTABLES_ROWS{Option::MoonfishTracker, Option::ChamTracker, Option::DiscoveryTracker};
 #if defined(__ANDROID__)
 constexpr std::array CONTROLS_ROWS{Option::Mapping,       Option::DeadZone,        Option::Rumble,
                                    Option::ControllerLight, Option::LightBrightness, Option::MenuLight,
@@ -204,7 +209,7 @@ struct Tab
 constexpr std::array TABS{Tab{"Saves", SAVES_ROWS}, Tab{"Graphics", GRAPHICS_ROWS},
                           Tab{"Gameplay", GAMEPLAY_ROWS}, Tab{"Language", LANGUAGE_ROWS},
                           Tab{"Sound", SOUND_ROWS}, Tab{"Dreamcast", DREAMCAST_ROWS},
-                          Tab{"Controls", CONTROLS_ROWS}};
+                          Tab{"Controls", CONTROLS_ROWS}, Tab{"Checklist", COLLECTABLES_ROWS}};
 // A tab's rows: Sound has the Steam Deck's row on one, Controls the light's rows only with a light
 std::span<const Option> TabRows(int tab)
 {
@@ -587,6 +592,9 @@ bool IsEurope()
   return GameRegion() == Region::Europe;
 }
 
+int s_moonfish_pick = 0;
+int s_cham_pick = 0;
+int s_discovery_pick = 0;
 // A restart for a new language: the desktop starts its own executable again (main.cpp). Not on
 // Android yet (the activity would have to be relaunched; untested), where it applies next start.
 bool CanRestart()
@@ -1264,6 +1272,15 @@ void Change(Option option, int direction, bool wrap)
     break;
   case Option::MuteInBackground:
     v.mute_in_background = v.mute_in_background ? 0 : 1;
+    break;
+  case Option::MoonfishTracker:
+    s_moonfish_pick += direction;
+    break;
+  case Option::ChamTracker:
+    s_cham_pick += direction;
+    break;
+  case Option::DiscoveryTracker:
+    s_discovery_pick += direction;
     break;
   }
 }
@@ -4148,6 +4165,38 @@ void Draw(float scale)
     case Option::MuteInBackground:
       return {"Mute in background", v.mute_in_background ? "On" : "Off",
               "Mute the game's audio while the window is not focused."};
+    case Option::MoonfishTracker:
+    case Option::ChamTracker:
+    case Option::DiscoveryTracker:
+    {
+      const bool is_moonfish = option == Option::MoonfishTracker;
+      const bool is_cham = option == Option::ChamTracker;
+      const std::span<const CollectableEntry> list =
+          is_moonfish ? MoonfishList() : is_cham ? ChamList() : DiscoveryList();
+      int& pick = is_moonfish ? s_moonfish_pick : is_cham ? s_cham_pick : s_discovery_pick;
+      const CollectableSummary summary = CollectableCount(list);
+      std::vector<const char*> missing;
+      for (const CollectableEntry& entry : list)
+      {
+        if (!CollectableFlagSet(entry.flag))
+          missing.push_back(entry.location);
+      }
+      const char* const label = is_moonfish ? "Moonfish" : is_cham ? "Chams (field)" : "Discoveries";
+      static std::string s_desc;  // Row keeps a pointer: the text must outlive this call
+      if (missing.empty())
+      {
+        s_desc = is_cham ? "All 28 field Chams found (30+3 total includes non-flag/Abirik Chams)." :
+                           "All found! Read-only from game memory.";
+      }
+      else
+      {
+        const int count = static_cast<int>(missing.size());
+        pick = ((pick % count) + count) % count;
+        s_desc = "Missing " + std::to_string(pick + 1) + "/" + std::to_string(count) + ": " + missing[pick] +
+                 "  (Left / Right to browse; read-only).";
+      }
+      return {label, std::to_string(summary.found) + " / " + std::to_string(summary.total), s_desc.c_str()};
+    }
     case Option::DeadZone:
       return {"Stick dead zone", v.dead_zone <= 0 ? std::string("Off") : std::to_string(v.dead_zone) + "%",
               "Ignores small stick movements. Raise it if a stick drifts."};

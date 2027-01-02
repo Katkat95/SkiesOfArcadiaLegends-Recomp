@@ -84,6 +84,7 @@ set(SKIES_STANDALONE_SOURCES
   src/deck_profile.cpp
   src/scheduler.cpp
   src/boot.cpp
+  src/collectables.cpp
   src/disc.cpp
   src/mmio.cpp
   src/shots.cpp
