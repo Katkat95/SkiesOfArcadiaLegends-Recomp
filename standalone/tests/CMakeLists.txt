@@ -33,3 +33,9 @@ add_executable(test_audio_pressure
 )
 target_include_directories(test_audio_pressure PRIVATE "${STANDALONE_SRC}")
 add_test(NAME audio_pressure COMMAND test_audio_pressure)
+
+add_executable(test_speed_rule
+  test_speed_rule.cpp
+)
+target_include_directories(test_speed_rule PRIVATE "${STANDALONE_SRC}")
+add_test(NAME speed_rule COMMAND test_speed_rule)
