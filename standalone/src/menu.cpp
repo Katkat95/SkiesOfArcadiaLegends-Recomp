@@ -4175,27 +4175,29 @@ void Draw(float scale)
           is_moonfish ? MoonfishList() : is_cham ? ChamList() : DiscoveryList();
       int& pick = is_moonfish ? s_moonfish_pick : is_cham ? s_cham_pick : s_discovery_pick;
       const CollectableSummary summary = CollectableCount(list);
-      std::vector<const char*> missing;
-      for (const CollectableEntry& entry : list)
-      {
-        if (!CollectableFlagSet(entry.flag))
-          missing.push_back(entry.location);
-      }
       const char* const label = is_moonfish ? "Moonfish" : is_cham ? "Chams (field)" : "Discoveries";
       static std::string s_desc;  // Row keeps a pointer: the text must outlive this call
-      if (missing.empty())
+      if (is_moonfish || is_cham)
       {
-        s_desc = is_cham ? "All 28 field Chams found (30+3 total includes non-flag/Abirik Chams)." :
-                           "All found! Read-only from game memory.";
+        const int mode = ((pick % 3) + 3) % 3;  // 0 = All, 1 = Missing, 2 = Found
+        pick = mode;
+        const char* const mode_name = mode == 0 ? "All" : mode == 1 ? "Missing" : "Found";
+        s_desc = is_cham ?
+                     "Read-only from game memory. 28 field Chams (30+3 total includes non-flag/Abirik Chams)." :
+                     "Read-only from game memory. Left / Right switches All / Missing / Found.";
+        return {label,
+                std::to_string(summary.found) + " / " + std::to_string(summary.total) + "   (" + mode_name + ")",
+                s_desc.c_str()};
       }
-      else
-      {
-        const int count = static_cast<int>(missing.size());
-        pick = ((pick % count) + count) % count;
-        s_desc = "Missing " + std::to_string(pick + 1) + "/" + std::to_string(count) + ": " + missing[pick] +
-                 "  (Left / Right to browse; read-only).";
-      }
-      return {label, std::to_string(summary.found) + " / " + std::to_string(summary.total), s_desc.c_str()};
+      const int pages = (summary.total + 29) / 30;
+      const int page = ((pick % pages) + pages) % pages;
+      pick = page;
+      s_desc = "Read-only from game memory. Left / Right turns pages (" + std::to_string(page + 1) + "/" +
+               std::to_string(pages) + ").";
+      return {label,
+              std::to_string(summary.found) + " / " + std::to_string(summary.total) + "   (Page " +
+                  std::to_string(page + 1) + "/" + std::to_string(pages) + ")",
+              s_desc.c_str()};
     }
     case Option::DeadZone:
       return {"Stick dead zone", v.dead_zone <= 0 ? std::string("Off") : std::to_string(v.dead_zone) + "%",
@@ -4524,6 +4526,87 @@ void Draw(float scale)
       draw->AddText(ui, px(SMALL), at(PAD, footer_y - 3.0f - desc_height(u)), white, row.description, nullptr,
                     CONTENT_W * u);
     y += BOX_H + ROW_GAP;
+  }
+
+  // On the Checklist tab, use the free space below the 3 category rows for a clean 3-column grid.
+  if (TABS[tab].rows.data() == COLLECTABLES_ROWS.data() && selected >= 0 &&
+      selected < static_cast<int>(options.size()))
+  {
+    const Option sel_opt = options[selected];
+    const bool is_moonfish = sel_opt == Option::MoonfishTracker;
+    const bool is_cham = sel_opt == Option::ChamTracker;
+    const std::span<const CollectableEntry> list =
+        is_moonfish ? MoonfishList() : is_cham ? ChamList() : DiscoveryList();
+    const int pick = is_moonfish ? s_moonfish_pick : is_cham ? s_cham_pick : s_discovery_pick;
+    const int filter = (is_moonfish || is_cham) ? ((pick % 3) + 3) % 3 : 0;  // 0=All, 1=Missing, 2=Found
+    std::vector<const CollectableEntry*> shown;
+    shown.reserve(list.size());
+    for (const CollectableEntry& entry : list)
+    {
+      const bool got = CollectableFlagSet(entry.flag);
+      if (filter == 1 && got)
+        continue;
+      if (filter == 2 && !got)
+        continue;
+      shown.push_back(&entry);
+    }
+
+    constexpr int COLS = 3;
+    constexpr int PER_PAGE = 30;
+    const int total_shown = static_cast<int>(shown.size());
+    const int start_idx = (is_moonfish || is_cham) ? 0 : (((pick % ((static_cast<int>(list.size()) + PER_PAGE - 1) / PER_PAGE)) + ((static_cast<int>(list.size()) + PER_PAGE - 1) / PER_PAGE)) % ((static_cast<int>(list.size()) + PER_PAGE - 1) / PER_PAGE)) * PER_PAGE;
+    const int end_idx = std::min(total_shown, start_idx + PER_PAGE);
+    const int visible_count = std::max(0, end_idx - start_idx);
+    const int rows_n = (visible_count + COLS - 1) / COLS;
+
+    const float grid_top = y + 8.0f;
+    const float grid_bottom = footer_y - 30.0f;
+    const float card_h = std::max(0.0f, grid_bottom - grid_top);
+    if (card_h > 40.0f)
+    {
+      draw->AddRectFilled(at(PAD, grid_top), at(PAD + CONTENT_W, grid_bottom), IM_COL32(14, 24, 48, 220), 6.0f * u);
+      draw->AddRect(at(PAD, grid_top), at(PAD + CONTENT_W, grid_bottom), IM_COL32(255, 255, 255, 36), 6.0f * u);
+
+      const float inner_pad = 12.0f;
+      const float col_w = (CONTENT_W - inner_pad * 2.0f) / static_cast<float>(COLS);
+      const float header_h = 22.0f;
+      const CollectableSummary sum = CollectableCount(list);
+      const int miss = sum.total - sum.found;
+      const char* const title_name = is_moonfish ? "Moonfish" : is_cham ? "Chams (field)" : "Discoveries";
+      char hdr[96];
+      std::snprintf(hdr, sizeof(hdr), "%s — %d found, %d missing", title_name, sum.found, miss);
+      draw->AddText(ui, px(SMALL), at(PAD + inner_pad, grid_top + 6.0f), gold, hdr);
+      draw->AddRectFilled(at(PAD + inner_pad, grid_top + header_h),
+                          at(PAD + CONTENT_W - inner_pad, grid_top + header_h + 1.0f), IM_COL32(255, 255, 255, 28));
+
+      if (visible_count == 0)
+      {
+        draw->AddText(ui, px(SMALL), at(PAD + inner_pad, grid_top + header_h + 14.0f), dim,
+                      filter == 1 ? "Nothing missing!" : "Nothing found yet.");
+      }
+      else
+      {
+        const float avail_h = card_h - header_h - 10.0f;
+        const float line_h = std::min(22.0f, avail_h / static_cast<float>(std::max(rows_n, 1)));
+        const ImU32 found_col = IM_COL32(102, 217, 138, 255);
+        for (int idx = 0; idx < visible_count; ++idx)
+        {
+          const CollectableEntry& entry = *shown[start_idx + idx];
+          const bool got = CollectableFlagSet(entry.flag);
+          const int col = idx / std::max(rows_n, 1);
+          const int row_i = idx % std::max(rows_n, 1);
+          const float cx = PAD + inner_pad + static_cast<float>(col) * col_w;
+          const float cy = grid_top + header_h + 7.0f + static_cast<float>(row_i) * line_h;
+          const ImVec2 dot = at(cx + 5.0f, cy + line_h * 0.42f);
+          if (got)
+            draw->AddCircleFilled(dot, std::max(2.0f, 3.5f * u), found_col);
+          else
+            draw->AddCircle(dot, std::max(2.0f, 3.5f * u), gold, 12, std::max(1.0f, 1.4f * u));
+          draw->AddText(ui, px(SMALL), at(cx + 14.0f, cy + (line_h - SMALL * 1.25f) * 0.5f),
+                        got ? IM_COL32(205, 220, 210, 175) : white, entry.location);
+        }
+      }
+    }
   }
 
   // Footer: the controls for the selected row
